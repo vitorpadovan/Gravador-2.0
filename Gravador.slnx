@@ -1,4 +1,5 @@
 <Solution>
+  <Project Path="src/Gravador.App/Gravador.App.csproj" />
   <Project Path="src/Gravador.Nucleo/Gravador.Nucleo.csproj" />
   <Project Path="src/Gravador.Windows/Gravador.Windows.csproj" />
   <Project Path="tests/Gravador.Nucleo.Tests/Gravador.Nucleo.Tests.csproj" />

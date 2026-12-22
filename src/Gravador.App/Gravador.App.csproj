@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net11.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <AssemblyName>Gravador</AssemblyName>
+    <RootNamespace>Gravador.App</RootNamespace>
+    <ApplicationIcon>gravador.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <StartupObject>Gravador.App.Programa</StartupObject>
+    <!-- Menos threads e memória enquanto espera uma reunião. -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <TieredPGO>false</TieredPGO>
+    <!-- WPF0001: tema claro/escuro do Windows. CA1416: o aplicativo exige Windows 11. -->
+    <NoWarn>$(NoWarn);WPF0001;CA1416</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+    <ProjectReference Include="../Gravador.Windows/Gravador.Windows.csproj" />
+    <Resource Include="gravador.ico" />
+    <Content Include="../../ferramentas/ffmpeg/ffmpeg.exe" Link="ffmpeg/ffmpeg.exe" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../ferramentas/ffmpeg/LICENSE.txt" Link="ffmpeg/LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="ConferirFfmpeg" BeforeTargets="BeforeBuild" Condition="!Exists('../../ferramentas/ffmpeg/ffmpeg.exe')">
+    <Error Text="Execute ferramentas/obter-ffmpeg.ps1 antes de compilar." />
+  </Target>
+</Project>

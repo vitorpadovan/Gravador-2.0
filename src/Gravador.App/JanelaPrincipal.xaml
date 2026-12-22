@@ -1,0 +1,37 @@
+<Window x:Class="Gravador.App.JanelaPrincipal" x:ClassModifier="internal"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Gravador" Width="380" SizeToContent="Height" ResizeMode="CanMinimize"
+        Icon="gravador.ico" WindowStartupLocation="Manual">
+    <Window.Resources>
+        <Style x:Key="Icone" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="FontFamily" Value="Segoe Fluent Icons" />
+            <Setter Property="FontSize" Value="16" />
+            <Setter Property="Width" Value="40" />
+            <Setter Property="Height" Value="36" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Margin" Value="6,0,0,0" />
+        </Style>
+    </Window.Resources>
+    <StackPanel Margin="16,12,16,16">
+        <DockPanel>
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <Button x:Name="BotaoGravar" Style="{StaticResource Icone}" Content="&#xE7C8;" Foreground="#E23D3D" ToolTip="Gravar" AutomationProperties.Name="Gravar" Click="Gravar" />
+                <Button x:Name="BotaoPausar" Style="{StaticResource Icone}" Content="&#xE769;" ToolTip="Pausar" AutomationProperties.Name="Pausar" Click="Pausar" />
+                <Button x:Name="BotaoParar" Style="{StaticResource Icone}" Content="&#xE71A;" ToolTip="Parar e salvar" AutomationProperties.Name="Parar e salvar" Click="Parar" />
+                <Button x:Name="BotaoDescartar" Style="{StaticResource Icone}" Content="&#xE74D;" ToolTip="Descartar" AutomationProperties.Name="Descartar" Click="Descartar" />
+                <Button x:Name="BotaoConfigurar" Style="{StaticResource Icone}" Content="&#xE713;" ToolTip="Configurações" AutomationProperties.Name="Configurações" Click="Configurar" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Ellipse x:Name="Luz" Width="10" Height="10" Fill="#969696" />
+                <TextBlock x:Name="Tempo" Margin="10,0,0,0" FontSize="20" FontWeight="SemiBold" Text="00:00:00" Typography.NumeralAlignment="Tabular" />
+            </StackPanel>
+        </DockPanel>
+        <TextBlock x:Name="Situacao" Margin="0,8,0,0" Opacity="0.7" TextWrapping="Wrap" />
+        <ComboBox x:Name="Janelas" Margin="0,12,0,0" HorizontalAlignment="Stretch" AutomationProperties.Name="Janela da reunião"
+                  ToolTip="A janela da reunião dá nome à pasta" DropDownOpened="ListarJanelas" SelectionChanged="JanelaEscolhida" />
+        <StackPanel x:Name="Itens" Margin="0,8,0,0" />
+        <ToggleButton x:Name="Mais" Margin="0,6,0,0" HorizontalAlignment="Left" Content="Outros dispositivos" Click="MostrarOutros" />
+        <TextBlock x:Name="Mensagem" Margin="0,12,0,0" TextWrapping="Wrap" Visibility="Collapsed" />
+    </StackPanel>
+</Window>
