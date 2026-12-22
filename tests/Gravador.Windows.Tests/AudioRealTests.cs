@@ -87,9 +87,9 @@ public class MicrofoneRealTests
         TimeSpan primeiro = default, ultimo = default;
         fonte.Bloco += (b, t) => { if (quadros == 0) primeiro = t; ultimo = t; quadros += b.Length / 2; };
         fonte.Iniciar();
-        await Task.Delay(1500, TestContext.Current.CancellationToken);
+        // O microfone leva até cerca de 1 s para entregar o primeiro bloco depois de aberto.
+        Assert.True(await Ate(() => Interlocked.Read(ref quadros) > 48000, 4), "o microfone não entregou 1 s de som em 4 s");
         await fonte.DisposeAsync();
-        Assert.True(quadros > 24000);
         Assert.InRange((ultimo - primeiro).TotalSeconds, quadros / 48000.0 - 0.1, quadros / 48000.0 + 0.1);
     }
 }

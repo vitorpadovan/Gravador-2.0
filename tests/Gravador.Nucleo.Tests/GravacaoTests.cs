@@ -53,6 +53,22 @@ public sealed class GravacaoTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Dispositivo_antigo_grava_ate_o_novo_entregar_som()
+    {
+        _fabrica.Chaves[Mic] = "notebook";
+        await _gravacao.IniciarAsync([Mic]);
+        _fabrica.Chaves[Mic] = "headset";
+        var troca = _gravacao.AtualizarFontesAsync();
+        _fabrica.Ultima("notebook").Som(1000, 1, 0.1f); // o headset ainda está abrindo
+        _fabrica.Ultima("headset").Som(1001, 1, 0.2f);
+        await troca;
+        Assert.True(_fabrica.Ultima("notebook").Descartada);
+        _agora = 1002;
+        await _gravacao.EncerrarAsync(null);
+        Assert.Equal([0.1f, 0.2f], Valores(0, 0.5, 1.5));
+    }
+
+    [Fact]
     public async Task Chave_desconhecida_nao_provoca_troca()
     {
         await _gravacao.IniciarAsync([Mic]);

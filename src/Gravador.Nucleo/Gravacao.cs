@@ -39,6 +39,8 @@ public static class Medidor
 /// <summary>Uma gravação em andamento. Trocar ou perder uma fonte nunca interrompe as demais.</summary>
 public sealed class Gravacao(SessaoEmDisco sessao, IFabricaFontes fabrica, ProgramaAlvo? alvo, Func<TimeSpan> agora) : IAsyncDisposable
 {
+    private static readonly TimeSpan EsperaPrimeiroSom = TimeSpan.FromSeconds(1.5);
+
     private readonly RelogioGravacao _relogio = new();
     private readonly SemaphoreSlim _ordem = new(1);
     private volatile List<Faixa> _faixas = [];
@@ -138,13 +140,34 @@ public sealed class Gravacao(SessaoEmDisco sessao, IFabricaFontes fabrica, Progr
     {
         var chave = fabrica.Chave(faixa.Origem, alvo);
         IFonteAudio? nova = null;
-        var anterior = faixa.Fonte;
+        IFonteAudio? anterior;
+        bool anteriorViva;
+        lock (faixa.Trava) (anterior, anteriorViva) = (faixa.Fonte, faixa.Fonte is not null && faixa.CaidaEm is null);
         try
         {
             nova = await fabrica.CriarAsync(faixa.Origem, alvo);
             var fonte = nova;
-            fonte.Bloco += (bloco, instante) => Receber(faixa, fonte, bloco, instante);
+            var assumiu = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var caiu = false; // pode cair antes mesmo de assumir a faixa
+
+            void Assumir()
+            {
+                lock (faixa.Trava)
+                {
+                    if (faixa.Fonte == fonte) return;
+                    faixa.Fonte = fonte;
+                    faixa.Chave = chave;
+                    faixa.CaidaEm = caiu ? agora() : null;
+                    faixa.Avisada = false;
+                }
+                assumiu.TrySetResult();
+            }
+
+            fonte.Bloco += (bloco, instante) =>
+            {
+                if (!assumiu.Task.IsCompleted) Assumir();
+                Receber(faixa, fonte, bloco, instante);
+            };
             fonte.Interrompida += _ =>
             {
                 lock (faixa.Trava)
@@ -154,13 +177,9 @@ public sealed class Gravacao(SessaoEmDisco sessao, IFabricaFontes fabrica, Progr
                 }
             };
             fonte.Iniciar();
-            lock (faixa.Trava)
-            {
-                faixa.Fonte = fonte;
-                faixa.Chave = chave;
-                faixa.CaidaEm = caiu ? agora() : null;
-                faixa.Avisada = false;
-            }
+            // Um microfone leva até 1 s para entregar som; até lá, o anterior continua gravando.
+            if (anteriorViva) await Task.WhenAny(assumiu.Task, Task.Delay(EsperaPrimeiroSom));
+            if (!assumiu.Task.IsCompleted) Assumir();
         }
         catch (Exception)
         {
