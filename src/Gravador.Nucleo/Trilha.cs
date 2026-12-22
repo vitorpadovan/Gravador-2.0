@@ -1,4 +1,5 @@
 using System.Buffers;
+using Microsoft.Win32.SafeHandles;
 
 namespace Gravador.Nucleo;
 
@@ -6,13 +7,20 @@ namespace Gravador.Nucleo;
 /// Áudio contínuo de uma faixa em disco. Não tem cabeçalho, então o arquivo
 /// continua legível se o programa ou o PC cair no meio da gravação.
 /// </summary>
-public sealed class Trilha(string arquivo) : IDisposable
+public sealed class Trilha : IDisposable
 {
     // Variações menores são da entrega dos blocos; corrigi-las causaria estalos.
     private const int Tolerancia = Pcm.Taxa * 40 / 1000;
     private static readonly byte[] Silencio = new byte[Pcm.BytesPorQuadro * 4096];
 
-    private readonly FileStream _arquivo = new(arquivo, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.Read, 64 * 1024);
+    private readonly SafeFileHandle _identificador;
+    private readonly FileStream _arquivo;
+
+    public Trilha(string arquivo)
+    {
+        _identificador = File.OpenHandle(arquivo, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.Read);
+        _arquivo = new FileStream(_identificador, FileAccess.ReadWrite, 64 * 1024);
+    }
 
     public long Quadros { get; private set; }
 
@@ -56,8 +64,11 @@ public sealed class Trilha(string arquivo) : IDisposable
         Descarregar();
     }
 
-    /// <summary>Garante no disco o que já foi gravado.</summary>
-    public void Descarregar() => _arquivo.Flush(flushToDisk: true);
+    /// <summary>Entrega ao Windows o que ainda está na memória do programa.</summary>
+    public void Descarregar() => _arquivo.Flush();
+
+    /// <summary>Força a escrita física. Pode demorar; é seguro chamar enquanto outra thread escreve.</summary>
+    public void SincronizarDisco() => RandomAccess.FlushToDisk(_identificador);
 
     private void Preencher(long quadros)
     {
