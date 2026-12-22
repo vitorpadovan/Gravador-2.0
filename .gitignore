@@ -1,0 +1,12 @@
+planejamento/**
+
+# Compilação
+bin/
+obj/
+artifacts/
+TestResults/
+.vs/
+.superpowers/
+
+# Baixado por ferramentas/obter-ffmpeg.ps1
+ferramentas/ffmpeg/
