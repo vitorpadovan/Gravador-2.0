@@ -1,6 +1,6 @@
 # Gravador 2.0: projeto
 
-Data: 22/12/2026. Situação: aguardando aprovação do Vitor.
+Data: 22/12/2026. Situação: aprovado pelo Vitor em 22/12/2026.
 
 Marcação usada: **[Vitor]** é decisão dele. **[Proposta]** é escolha nossa, que ele pode corrigir.
 
@@ -28,6 +28,7 @@ Motivos para refazer em vez de evoluir o [Gravador 1.0](https://github.com/vitor
 ## 3. Fora do escopo
 
 - Modelo LFM3 e resumo por IA.
+- Modelo Parakeet v3. Fica para depois, se vencer o Whisper em um teste com reunião em português.
 - Silenciar uma fonte só na gravação. **[Proposta]**
 - Palavras-chave e busca em reuniões. Fica para depois.
 - Edição de vídeo, cenas, transmissão ao vivo ou câmera.
@@ -66,7 +67,7 @@ O Vitor escolheu a A em 22/12/2026. O motivo é desempenho.
 
 - Um único programa, com ícone perto do relógio. Inicia com o Windows, sem abrir janela. **[Vitor aceitou, no lugar de um serviço do Windows]**
 - Observa quais programas usam o microfone. Prefere avisos do Windows; se não forem confiáveis, consulta em intervalos curtos.
-- Menu do ícone: Abrir, Configurações, Sair. Abrir o programa de novo mostra a instância existente.
+- Menu do ícone: Abrir, Transcrever de novo, Configurações, Sair. Abrir o programa de novo mostra a instância existente.
 - Fechar a janela não encerra o programa nem uma gravação em andamento.
 
 ### 7.2 Início
@@ -124,7 +125,7 @@ Uma pasta por gravação, direto na pasta base (padrão `Vídeos\Gravador` **[Pr
 - Se a captura por aplicativo falhar, passa a gravar a saída de som que o programa está usando e avisa na tela.
 - Cada dispositivo tem um medidor de som.
 - É possível trocar, marcar ou desmarcar dispositivos sem parar. Um dispositivo adicionado no meio tem silêncio antes; um removido, silêncio depois.
-- Se um dispositivo desconectar, os demais continuam e a tela avisa.
+- Se um dispositivo desconectar, os demais continuam e a tela avisa. Se ele voltar, a captura é retomada na mesma track. Fones Bluetooth têm uma tolerância maior antes do aviso, pois caem e voltam. **[Vitor]**
 
 ### 7.7 Controles
 
@@ -140,6 +141,9 @@ Uma pasta por gravação, direto na pasta base (padrão `Vídeos\Gravador` **[Pr
 - Trechos gravados com a transcrição desligada não são transcritos nem enviados depois. **[Proposta]**
 - O modelo padrão é o último escolhido. Sem chave nem modelo baixado, grava sem transcrever e avisa.
 - Cada track isolada é transcrita separadamente. Um único `transcricao.txt` junta as falas em ordem: `[00:12:31] Microfone: ...` ou `[00:12:35] Teams, Falante 2: ...`. **[Proposta]**
+- Para o Whisper, a fala é detectada antes: o áudio é cortado nas pausas, não em blocos fixos, e o silêncio não é enviado. **[Vitor]**
+- Um filtro leve remove repetições em sequência inventadas pelo Whisper. Na dúvida, mantém o texto. **[Vitor]**
+- **Transcrever de novo**, no menu do ícone: o usuário escolhe a pasta de uma gravação pronta e o modelo. **[Vitor]** O texto antigo só é substituído quando o novo termina com sucesso. Com o Deepgram, a tela avisa que o áudio será enviado. **[Proposta]**
 - Só texto final entra no arquivo. O provisório aparece apenas na tela.
 - Falha ou atraso na transcrição nunca para a gravação. Os trechos que faltaram são completados depois, a partir do áudio salvo e com o mesmo modelo. A pasta fica pronta sem esperar por isso, e a pendência continua após reiniciar o programa. Se não for possível completar, o texto marca o trecho que falta. **[Proposta]**
 
@@ -186,6 +190,8 @@ A transcrição se expande. O resto fica em Configurações: programas, títulos
 | Transcrição | Recebe cópia do áudio; Deepgram e Whisper atrás do mesmo contrato |
 | Pastas | Nome, temporários, movimentação e recuperação |
 | Tela e ícone | Mostram o estado e enviam comandos |
+
+O [Meetily](https://github.com/Zackriya-Solutions/meetily) (licença MIT) serve de referência para detecção de fala e filtro de repetições. Trechos adaptados mantêm o aviso de autoria. No Windows, o Whisper usa Vulkan, sem o pacote CUDA.
 
 A regra da reunião, os nomes de pastas e a linha do tempo devem ser testáveis sem microfone nem Teams. O código do 1.0 serve de referência, principalmente o preenchimento de silêncio, a limpeza de títulos e a integração com Deepgram e Whisper.
 
