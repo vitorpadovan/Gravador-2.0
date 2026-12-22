@@ -112,6 +112,17 @@ public class RegraReuniaoTests
     }
 
     [Fact]
+    public void Parada_pelo_usuario_nao_recomeca_ao_sair_do_mudo()
+    {
+        Em(0, Mic(Teams));
+        _regra.GravacaoParada();
+        Assert.Empty(Em(10, Mudo(Teams)));
+        Assert.Empty(Em(20, Mic(Teams)));
+        Assert.Empty(Em(30));
+        Assert.Equal([new Comando.Gravar(Teams)], Em(40, Mic(Teams)));
+    }
+
+    [Fact]
     public void Parada_pelo_usuario_libera_a_reuniao_do_outro_programa()
     {
         Em(0, Mic(Zoom));

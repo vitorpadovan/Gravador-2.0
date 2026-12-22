@@ -147,6 +147,36 @@ public sealed class CoordenadorTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Janela_deduzida_que_fecha_com_outra_aberta_nao_encerra()
+    {
+        _ambiente.JanelasAtuais.Add(Chat);
+        await Em(1000, TeamsFalando);
+        Assert.Equal(Chat, C.Janela);
+        _ambiente.JanelasAtuais.Clear();
+        _ambiente.JanelasAtuais.Add(Daily);
+        await Em(1010, new UsoDeAudio(Teams, false, true));
+        Assert.Equal(EstadoGravador.Gravando, C.Estado);
+    }
+
+    [Fact]
+    public async Task Avisa_quando_nenhum_audio_esta_marcado()
+    {
+        _config.Itens.Clear();
+        await Em(1000, TeamsFalando);
+        Assert.Contains("Nenhum áudio está marcado", Assert.Single(_avisos));
+    }
+
+    [Fact]
+    public async Task Recuperacao_avisa_onde_ficou()
+    {
+        SessaoEmDisco.Criar(_pasta.Em("sessoes"), DateTimeOffset.Now, _config.PastaBase);
+        _montar = s => { s.Excluir(); return Task.FromResult("pasta-recuperada"); };
+        await C.RecuperarAsync();
+        await C.AguardarMontagensAsync();
+        Assert.Contains("pasta-recuperada", Assert.Single(_avisos));
+    }
+
+    [Fact]
     public async Task Janela_fechada_no_mudo_encerra()
     {
         _ambiente.JanelasAtuais.Add(Daily);

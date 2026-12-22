@@ -29,12 +29,15 @@ public sealed class RegraReuniao(IReadOnlyList<ProgramaMonitorado> programas, Ti
     private readonly HashSet<string> _atendidos = [];
     private bool _gravando;
     private ProgramaMonitorado? _dono; // nulo em gravação manual
+    private ProgramaMonitorado? _parado; // o usuário parou a gravação dele com a reunião talvez ainda aberta
     private TimeSpan? _marcado;
 
     public IReadOnlyList<Comando> Atualizar(TimeSpan agora, IReadOnlyCollection<UsoDeAudio> usos, bool janelaFechada = false)
     {
         var comandos = new List<Comando>();
-        _atendidos.RemoveWhere(id => id != _dono?.Id && !UsaMicrofone(usos, id));
+        // No mudo, a reunião parada pelo usuário continua aberta: sair do mudo não pode recomeçar a gravação.
+        if (_parado is { } p && !UsaMicrofone(usos, p.Id) && !EmMudo(usos, p)) _parado = null;
+        _atendidos.RemoveWhere(id => id != _dono?.Id && id != _parado?.Id && !UsaMicrofone(usos, id));
 
         if (_dono is not null) AvaliarFim(agora, usos, janelaFechada, comandos);
         if (_gravando) return comandos;
@@ -63,6 +66,12 @@ public sealed class RegraReuniao(IReadOnlyList<ProgramaMonitorado> programas, Ti
     /// <summary>O usuário parou ou descartou. O programa só dispara de novo após soltar o microfone.</summary>
     public void GravacaoParada()
     {
+        if (_dono is not null) _parado = _dono;
+        Encerrar();
+    }
+
+    private void Encerrar()
+    {
         _gravando = false;
         _dono = null;
         _marcado = null;
@@ -81,8 +90,7 @@ public sealed class RegraReuniao(IReadOnlyList<ProgramaMonitorado> programas, Ti
 
         if (_marcado is not { } marcado)
         {
-            var emMudo = dono.Sinal == SinalDeFim.MicrofoneESom && !janelaFechada && usos.Any(u => u.ProgramaId == dono.Id && u.Som);
-            if (emMudo) return;
+            if (!janelaFechada && EmMudo(usos, dono)) return;
             _marcado = agora;
             comandos.Add(new Comando.Encerrando(agora));
         }
@@ -90,9 +98,12 @@ public sealed class RegraReuniao(IReadOnlyList<ProgramaMonitorado> programas, Ti
         {
             comandos.Add(new Comando.Finalizar(marcado));
             _atendidos.Remove(dono.Id);
-            GravacaoParada();
+            Encerrar();
         }
     }
+
+    private static bool EmMudo(IReadOnlyCollection<UsoDeAudio> usos, ProgramaMonitorado p) =>
+        p.Sinal == SinalDeFim.MicrofoneESom && usos.Any(u => u.ProgramaId == p.Id && u.Som);
 
     private static bool UsaMicrofone(IReadOnlyCollection<UsoDeAudio> usos, string id) => usos.Any(u => u.ProgramaId == id && u.Microfone);
 }

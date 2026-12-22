@@ -29,7 +29,7 @@ public sealed class Coordenador : IAsyncDisposable
 
     private volatile Gravacao? _gravacao;
     private volatile bool _pausado, _dormindo;
-    private bool _encerrando, _janelaDoUsuario, _fechado;
+    private bool _encerrando, _janelaDoUsuario, _janelaDeduzida, _fechado;
     private ProgramaAlvo? _sugerido;
 
     public Coordenador(Configuracao config, IAmbiente ambiente, IFabricaFontes fabrica, Func<SessaoEmDisco, Task<string>> montar, string raiz, Registro registro)
@@ -57,6 +57,8 @@ public sealed class Coordenador : IAsyncDisposable
     public Task AtualizarAsync() => EmOrdemAsync(async () =>
     {
         var fechou = Janela is { } janela && !_ambiente.JanelaExiste(janela);
+        // A janela deduzida pode não ser a da reunião; com outra do programa aberta, fechá-la não prova o fim.
+        if (fechou && _janelaDeduzida && _gravacao?.Alvo is { } dono && _ambiente.Janelas().Any(j => j.ProgramaId == dono.Id)) fechou = false;
         var usos = _ambiente.Usos();
         if (_sugerido is { } s && !usos.Any(u => u.ProgramaId == s.Id && u.Microfone)) _sugerido = null;
 
@@ -183,7 +185,7 @@ public sealed class Coordenador : IAsyncDisposable
         foreach (var sessao in SessaoEmDisco.Pendentes(_raiz).Where(s => s.Pasta != _gravacao?.Sessao.Pasta))
         {
             _registro.Escrever("Recuperando gravação pendente.");
-            Montar(sessao);
+            Montar(sessao, recuperada: true);
         }
         return Task.CompletedTask;
     });
@@ -229,6 +231,7 @@ public sealed class Coordenador : IAsyncDisposable
         (_pausado, _dormindo, _encerrando) = (false, false, false);
         _gravacao = gravacao;
         if (Janela is { } janela) DefinirJanela(janela);
+        if (_config.Itens.Count == 0) Aviso?.Invoke("Nenhum áudio está marcado. Marque o microfone ou o som do programa para gravar.");
         try { await gravacao.IniciarAsync(_config.Itens); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -252,11 +255,11 @@ public sealed class Coordenador : IAsyncDisposable
     {
         _gravacao = null;
         Janela = null;
-        (_pausado, _dormindo, _encerrando, _janelaDoUsuario) = (false, false, false, false);
+        (_pausado, _dormindo, _encerrando, _janelaDoUsuario, _janelaDeduzida) = (false, false, false, false, false);
     }
 
     // Uma montagem por vez, sem segurar a próxima reunião.
-    private void Montar(SessaoEmDisco sessao)
+    private void Montar(SessaoEmDisco sessao, bool recuperada = false)
     {
         var tarefa = Task.Run(async () =>
         {
@@ -265,6 +268,7 @@ public sealed class Coordenador : IAsyncDisposable
             {
                 var pasta = await _montar(sessao);
                 _registro.Escrever("Gravação salva.");
+                if (recuperada) Aviso?.Invoke("Uma gravação interrompida foi recuperada em " + pasta);
                 Salva?.Invoke(pasta);
             }
             catch (GravacaoVaziaException) { _registro.Escrever("Gravação sem nenhum som; nada foi salvo."); }
@@ -294,12 +298,15 @@ public sealed class Coordenador : IAsyncDisposable
             return;
         }
         if (Janela is not null || gravacao.Alvo is not { } alvo) return;
-        if (janelas.Where(j => j.ProgramaId == alvo.Id).ToList() is [var unica]) DefinirJanela(unica);
+        if (janelas.Where(j => j.ProgramaId == alvo.Id).ToList() is not [var unica]) return;
+        DefinirJanela(unica);
+        _janelaDeduzida = true;
     }
 
     private void DefinirJanela(JanelaAberta? janela)
     {
         Janela = janela;
+        _janelaDeduzida = false;
         if (_gravacao is not { } gravacao) return;
         gravacao.Sessao.Dados.Titulo = janela?.Titulo;
         gravacao.Sessao.Salvar();
