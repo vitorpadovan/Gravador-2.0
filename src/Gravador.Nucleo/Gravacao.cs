@@ -93,8 +93,12 @@ public sealed class Gravacao(SessaoEmDisco sessao, IFabricaFontes fabrica, Progr
                 Aviso?.Invoke($"{faixa.Nome}: sem captura. As outras faixas continuam gravando.");
             }
         }
-        foreach (var faixa in _faixas) lock (faixa.Trava) faixa.Trilha.Descarregar();
-        await Task.Run(() => { foreach (var faixa in _faixas) faixa.Trilha.SincronizarDisco(); });
+        try
+        {
+            foreach (var faixa in _faixas) lock (faixa.Trava) faixa.Trilha.Descarregar();
+            await Task.Run(() => { foreach (var faixa in _faixas) faixa.Trilha.SincronizarDisco(); });
+        }
+        catch (IOException e) { AvisarFalha(e); }
     });
 
     public void Pausar() => _relogio.Pausar(agora());

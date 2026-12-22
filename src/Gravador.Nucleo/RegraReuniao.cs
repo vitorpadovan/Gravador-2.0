@@ -22,6 +22,9 @@ public abstract record Comando
 /// <summary>Decide quando abrir, gravar e encerrar. Olha o estado atual, não só as mudanças.</summary>
 public sealed class RegraReuniao(IReadOnlyList<ProgramaMonitorado> programas, TimeSpan espera)
 {
+    private IReadOnlyList<ProgramaMonitorado> _programas = programas;
+    private TimeSpan _espera = espera;
+
     // Programas cuja ação já foi executada no uso atual do microfone.
     private readonly HashSet<string> _atendidos = [];
     private bool _gravando;
@@ -36,7 +39,7 @@ public sealed class RegraReuniao(IReadOnlyList<ProgramaMonitorado> programas, Ti
         if (_dono is not null) AvaliarFim(agora, usos, janelaFechada, comandos);
         if (_gravando) return comandos;
 
-        foreach (var programa in programas)
+        foreach (var programa in _programas)
         {
             if (!UsaMicrofone(usos, programa.Id) || !_atendidos.Add(programa.Id)) continue;
             if (programa.Acao == AcaoPrograma.SoAbrir)
@@ -51,6 +54,9 @@ public sealed class RegraReuniao(IReadOnlyList<ProgramaMonitorado> programas, Ti
         }
         return comandos;
     }
+
+    /// <summary>Vale na hora, sem esquecer o que está em andamento.</summary>
+    public void Configurar(IReadOnlyList<ProgramaMonitorado> programas, TimeSpan espera) => (_programas, _espera) = (programas, espera);
 
     public void GravacaoManualIniciada() => _gravando = true;
 
@@ -80,7 +86,7 @@ public sealed class RegraReuniao(IReadOnlyList<ProgramaMonitorado> programas, Ti
             _marcado = agora;
             comandos.Add(new Comando.Encerrando(agora));
         }
-        else if (agora - marcado >= espera)
+        else if (agora - marcado >= _espera)
         {
             comandos.Add(new Comando.Finalizar(marcado));
             _atendidos.Remove(dono.Id);

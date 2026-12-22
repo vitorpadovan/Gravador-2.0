@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0-windows</TargetFramework>
+    <!-- O aplicativo exige Windows 11; as chamadas usadas existem desde o Windows 10 2004. -->
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="NAudio.Wasapi" Version="3.4.0" />
+    <ProjectReference Include="../Gravador.Nucleo/Gravador.Nucleo.csproj" />
+  </ItemGroup>
+</Project>
