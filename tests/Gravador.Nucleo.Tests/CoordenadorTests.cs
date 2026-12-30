@@ -28,6 +28,7 @@ public sealed class CoordenadorTests : IAsyncDisposable
     private readonly List<string> _salvas = [], _avisos = [];
     private Func<SessaoEmDisco, Task<string>> _montar;
     private Coordenador? _coordenador;
+    private bool _temModelo = true;
 
     public CoordenadorTests()
     {
@@ -39,7 +40,7 @@ public sealed class CoordenadorTests : IAsyncDisposable
     private Coordenador C => _coordenador ??= Criar();
     private Coordenador Criar()
     {
-        var c = new Coordenador(_config, _ambiente, _fabrica, s => _montar(s), _pasta.Em("sessoes"), new Registro(_pasta.Em("registro.log")));
+        var c = new Coordenador(_config, _ambiente, _fabrica, s => _montar(s), _pasta.Em("sessoes"), new Registro(_pasta.Em("registro.log")), () => _temModelo);
         c.Salva += p => { lock (_salvas) _salvas.Add(p); };
         c.Aviso += a => { lock (_avisos) _avisos.Add(a); };
         return c;
@@ -62,6 +63,55 @@ public sealed class CoordenadorTests : IAsyncDisposable
     private void Som(double segundo, double duracao)
     {
         foreach (var f in _fabrica.Criadas.Where(f => !f.Descartada)) f.Som(segundo, duracao, 0.1f);
+    }
+
+    [Fact]
+    public async Task Gravar_e_transcrever_comeca_ligado_sem_mudar_a_escolha()
+    {
+        var pedidos = new List<bool>();
+        _montar = s => { pedidos.Add(s.Dados.Transcrever); s.Excluir(); return Task.FromResult(_pasta.Em("pronta")); };
+        Assert.False(C.Transcrever);
+        await Em(1000, TeamsFalando);
+        Assert.True(C.Transcrever);
+        await C.PararAsync();
+        Assert.False(C.Transcrever);
+
+        await Em(1010);
+        await Em(1020, TeamsFalando);
+        await C.MarcarTranscreverAsync(false);
+        Assert.False(C.Transcrever);
+        await C.PararAsync();
+        await C.AguardarMontagensAsync();
+        Assert.Equal([true, false], pedidos);
+        Assert.False(_config.Transcrever);
+        Assert.Empty(_avisos);
+    }
+
+    [Fact]
+    public async Task Gravacao_manual_segue_e_lembra_a_escolha()
+    {
+        var pedidos = new List<bool>();
+        _montar = s => { pedidos.Add(s.Dados.Transcrever); s.Excluir(); return Task.FromResult(_pasta.Em("pronta")); };
+        await C.MarcarTranscreverAsync(true);
+        Assert.True(_config.Transcrever);
+        await C.GravarAsync();
+        Assert.True(C.Transcrever);
+        await C.PararAsync();
+        await C.GravarAsync();
+        await C.MarcarTranscreverAsync(false);
+        await C.PararAsync();
+        await C.AguardarMontagensAsync();
+        Assert.Equal([true, false], pedidos);
+        Assert.False(_config.Transcrever);
+    }
+
+    [Fact]
+    public async Task Sem_modelo_grava_e_avisa()
+    {
+        _temModelo = false;
+        await Em(1000, TeamsFalando);
+        Assert.Equal(EstadoGravador.Gravando, C.Estado);
+        Assert.Contains("modelo", Assert.Single(_avisos));
     }
 
     [Fact]

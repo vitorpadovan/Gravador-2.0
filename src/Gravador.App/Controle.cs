@@ -1,8 +1,10 @@
 using System.IO;
+using System.Net.Http;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Threading;
 using Gravador.Nucleo;
+using Gravador.Transcricao;
 using Gravador.Windows;
 using Microsoft.Win32;
 
@@ -31,14 +33,22 @@ internal sealed class Controle : IDisposable
         Vigia.Erro += e => Registro.Escrever("Falha ao consultar os dispositivos de áudio.", e);
         Fabrica = new FabricaFontes(Vigia);
         var ambiente = new AmbienteWindows(Vigia);
-        var montador = new Montador(Path.Combine(AppContext.BaseDirectory, "ffmpeg", "ffmpeg.exe"));
-        Coordenador = new Coordenador(Config, ambiente, Fabrica, montador.MontarAsync, Path.Combine(dados, "sessoes"), Registro);
+        Modelos = new ModelosWhisper(Path.Combine(dados, "modelos"), new HttpClient());
+        Download = new DownloadModelo(Modelos, Registro);
+        Fila = new FilaTranscricao(Path.Combine(dados, "transcricoes"), PrepararPedido,
+            (arquivo, _, progresso, ct) => ProcessoTranscricao.IniciarAsync(Environment.ProcessPath!, arquivo, progresso, ct), Registro);
+        var montador = new Montador(Programa.Ffmpeg, Fila.Adicionar);
+        Coordenador = new Coordenador(Config, ambiente, Fabrica, montador.MontarAsync, Path.Combine(dados, "sessoes"), Registro, ModeloPronto);
 
         Fabrica.Aviso += a => NaTela(() => Avisar(a));
         Coordenador.Aviso += a => NaTela(() => Avisar(a));
         Coordenador.Salva += p => NaTela(() => MostrarSalva(p));
         Coordenador.AbrirTela += () => NaTela(() => AbrirJanela(ativar: false));
         Coordenador.Mudou += () => NaTela(EstadoMudou);
+        Fila.Aviso += a => NaTela(() => Avisar(a));
+        Fila.Mudou += () => NaTela(() => _janela?.AtualizarEstado());
+        Fila.Pronta += p => NaTela(() => { if (_janela is { IsVisible: true } janela) janela.MostrarSalva(p, "Transcrição pronta em "); });
+        Download.Concluido += () => { Avisar("O modelo do Whisper está pronto."); Fila.Continuar(); };
         ambiente.Mudou += () => NaTela(Atualizar);
         _ritmo.Tick += (_, _) => Atualizar();
         SystemEvents.PowerModeChanged += EnergiaMudou;
@@ -50,6 +60,9 @@ internal sealed class Controle : IDisposable
     public VigiaAudio Vigia { get; }
     public FabricaFontes Fabrica { get; }
     public Registro Registro { get; }
+    public ModelosWhisper Modelos { get; }
+    public DownloadModelo Download { get; }
+    public FilaTranscricao Fila { get; }
 
     public void Iniciar(bool mostrar)
     {
@@ -57,6 +70,7 @@ internal sealed class Controle : IDisposable
         AplicarInicioComWindows();
         if (mostrar) AbrirJanela(ativar: true);
         Executar(Coordenador.RecuperarAsync);
+        Fila.Continuar();
         Atualizar();
     }
 
@@ -106,6 +120,18 @@ internal sealed class Controle : IDisposable
         {
             Registro.Escrever("Falha ao ajustar o início com o Windows.", e);
         }
+    }
+
+    private bool ModeloPronto() => Modelos.Pronto(Config.Modelo, Config.ArquivoModelo);
+
+    private bool PrepararPedido(PedidoTranscricao pedido)
+    {
+        if (!ModeloPronto()) return false;
+        pedido.Modelo = Modelos.Caminho(Config.Modelo, Config.ArquivoModelo)!;
+        pedido.Detector = Modelos.CaminhoDetector;
+        pedido.Idioma = Config.DetectarIdioma ? null : "pt";
+        pedido.SoProcessador = Config.SoProcessador;
+        return true;
     }
 
     // Avisos que chegam durante uma atualização viram uma só atualização em seguida.
@@ -167,6 +193,8 @@ internal sealed class Controle : IDisposable
         _bandeja.Mostrar(null);
         try { await Task.Run(async () => await Coordenador.DisposeAsync()); }
         catch (Exception e) { Registro.Escrever("Falha ao encerrar; a gravação será recuperada ao abrir.", e); }
+        Download.Cancelar();
+        await Task.Run(async () => await Fila.DisposeAsync()); // o que faltar continua ao abrir
         Registro.Escrever("Gravador encerrado.");
         _app.Shutdown();
     }

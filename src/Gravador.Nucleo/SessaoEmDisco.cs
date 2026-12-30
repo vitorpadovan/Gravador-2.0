@@ -8,6 +8,7 @@ public sealed class DadosSessao
     public string PastaBase { get; set; } = "";
     public string? Titulo { get; set; }
     public string? Programa { get; set; }
+    public bool Transcrever { get; set; }
     public List<DadosFaixa> Faixas { get; set; } = [];
 }
 

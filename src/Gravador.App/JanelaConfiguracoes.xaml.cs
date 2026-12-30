@@ -11,6 +11,7 @@ internal partial class JanelaConfiguracoes : Window
 {
     private readonly Controle _controle;
     private readonly List<ProgramaMonitorado> _programas;
+    private string? _arquivoModelo;
 
     public JanelaConfiguracoes(Controle controle)
     {
@@ -22,8 +23,54 @@ internal partial class JanelaConfiguracoes : Window
         PastaBase.Text = c.PastaBase;
         Espera.Text = c.EsperaFimSegundos.ToString(CultureInfo.CurrentCulture);
         IniciarComWindows.IsChecked = c.IniciarComWindows;
+        _arquivoModelo = c.ArquivoModelo;
+        Idioma.SelectedIndex = c.DetectarIdioma ? 1 : 0;
+        Processamento.SelectedIndex = c.SoProcessador ? 1 : 0;
+        Modelo.SelectedIndex = (int)c.Modelo;
+        controle.Download.Mudou += MostrarModelo;
+        Closed += (_, _) => controle.Download.Mudou -= MostrarModelo;
         MontarProgramas();
         LimparAdicionar();
+    }
+
+    private ModeloWhisper ModeloEscolhido => (ModeloWhisper)Modelo.SelectedIndex;
+
+    private void ModeloMudou(object sender, SelectionChangedEventArgs e) => MostrarModelo();
+
+    private void MostrarModelo()
+    {
+        var download = _controle.Download;
+        var faltando = _controle.Modelos.Faltando(ModeloEscolhido);
+        var meu = ModeloEscolhido == ModeloWhisper.Arquivo;
+        var semArquivo = meu && (_arquivoModelo is null || !ModelosWhisper.FormatoValido(_arquivoModelo));
+        ProgressoModelo.Visibility = download.Ativo ? Visibility.Visible : Visibility.Collapsed;
+        ProgressoModelo.Value = download.Progresso;
+        BotaoModelo.Content = download.Ativo ? "Cancelar download" : semArquivo || (meu && faltando.Count == 0) ? "Escolher arquivo" : "Baixar";
+        BotaoModelo.Visibility = download.Ativo || meu || faltando.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        SituacaoModelo.Text = download.Ativo ? $"Baixando: {download.Progresso:P0}. Você pode fechar esta janela."
+            : download.Erro ?? (semArquivo ? (_arquivoModelo is null ? "Nenhum arquivo escolhido." : "O arquivo escolhido não foi encontrado ou não serve.")
+            : faltando.Count > 0 ? (meu ? $"{Path.GetFileName(_arquivoModelo)}. Falta baixar o detector de fala (0,9 MB)." : "Ainda não baixado. Sem ele, as gravações não são transcritas.")
+            : meu ? $"Pronto para usar: {Path.GetFileName(_arquivoModelo)}" : "Pronto para usar.");
+    }
+
+    private void AcaoModelo(object sender, RoutedEventArgs e)
+    {
+        if (_controle.Download.Ativo) _controle.Download.Cancelar();
+        else if ((string)BotaoModelo.Content == "Baixar") _controle.Download.Iniciar(ModeloEscolhido);
+        else EscolherModelo();
+    }
+
+    private void EscolherModelo()
+    {
+        var escolha = new OpenFileDialog { Title = "Modelo do Whisper", Filter = "Modelos do whisper.cpp (*.bin)|*.bin|Todos os arquivos|*.*" };
+        if (escolha.ShowDialog(this) != true) return;
+        if (ModelosWhisper.FormatoValido(escolha.FileName))
+        {
+            _arquivoModelo = escolha.FileName;
+            MostrarModelo();
+        }
+        else MessageBox.Show(this, "Este arquivo não está no formato do whisper.cpp (ggml). Modelos do faster-whisper, também chamados model.bin, não servem.",
+            "Gravador", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     private void MontarProgramas()
@@ -103,7 +150,12 @@ internal partial class JanelaConfiguracoes : Window
         c.PastaBase = PastaBase.Text;
         c.EsperaFimSegundos = espera;
         c.IniciarComWindows = IniciarComWindows.IsChecked == true;
+        c.Modelo = ModeloEscolhido;
+        c.ArquivoModelo = _arquivoModelo;
+        c.DetectarIdioma = Idioma.SelectedIndex == 1;
+        c.SoProcessador = Processamento.SelectedIndex == 1;
         _controle.Executar(_controle.Coordenador.AplicarConfiguracaoAsync);
+        _controle.Fila.Continuar();
         _controle.AplicarInicioComWindows();
         Close();
     }

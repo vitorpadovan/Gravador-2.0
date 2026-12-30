@@ -21,6 +21,30 @@
                 <TextBox x:Name="PastaBase" IsReadOnly="True" AutomationProperties.Name="Pasta das gravações" />
             </DockPanel>
 
+            <TextBlock Text="Transcrição" FontWeight="SemiBold" Margin="0,20,0,0" />
+            <TextBlock Text="O Whisper roda neste PC, depois de cada gravação. O áudio não é enviado." Opacity="0.7" Margin="0,2,0,8" TextWrapping="Wrap" />
+            <DockPanel>
+                <Button x:Name="BotaoModelo" DockPanel.Dock="Right" Margin="8,0,0,0" Click="AcaoModelo" />
+                <ComboBox x:Name="Modelo" AutomationProperties.Name="Modelo do Whisper" SelectionChanged="ModeloMudou">
+                    <ComboBoxItem Content="large-v3 compactado: melhor texto (1,1 GB)" />
+                    <ComboBoxItem Content="large-v3-turbo compactado: mais rápido (574 MB)" />
+                    <ComboBoxItem Content="small: para PCs mais simples (488 MB)" />
+                    <ComboBoxItem Content="Arquivo meu, no formato do whisper.cpp" />
+                </ComboBox>
+            </DockPanel>
+            <TextBlock x:Name="SituacaoModelo" Margin="0,8,0,0" TextWrapping="Wrap" />
+            <ProgressBar x:Name="ProgressoModelo" Margin="0,8,0,0" Height="4" Maximum="1" Visibility="Collapsed" AutomationProperties.Name="Progresso do download" />
+            <WrapPanel Margin="0,8,0,0">
+                <ComboBox x:Name="Idioma" Width="200" Margin="0,0,8,0" AutomationProperties.Name="Idioma da transcrição">
+                    <ComboBoxItem Content="Português" />
+                    <ComboBoxItem Content="Detectar o idioma" />
+                </ComboBox>
+                <ComboBox x:Name="Processamento" Width="300" AutomationProperties.Name="Processamento da transcrição">
+                    <ComboBoxItem Content="Placa de vídeo, se houver" />
+                    <ComboBoxItem Content="Só o processador (mais lento)" />
+                </ComboBox>
+            </WrapPanel>
+
             <StackPanel Orientation="Horizontal" Margin="0,20,0,0">
                 <TextBlock Text="Esperar" VerticalAlignment="Center" />
                 <TextBox x:Name="Espera" Width="64" Margin="8,0" MaxLength="3" AutomationProperties.Name="Segundos de espera no fim" />

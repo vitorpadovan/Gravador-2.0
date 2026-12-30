@@ -7,7 +7,8 @@ namespace Gravador.Nucleo;
 public sealed class GravacaoVaziaException() : Exception("A gravação não recebeu nenhum som.");
 
 /// <summary>Transforma a sessão em disco na pasta final.</summary>
-public sealed class Montador(string ffmpeg)
+/// <param name="transcrever">Recebe a pasta final e as faixas, se a transcrição estiver ligada. Não deve lançar exceções.</param>
+public sealed class Montador(string ffmpeg, Action<string, IReadOnlyList<FaixaPronta>>? transcrever = null)
 {
     /// <returns>A pasta final. A sessão só é excluída depois do sucesso.</returns>
     public async Task<string> MontarAsync(SessaoEmDisco sessao)
@@ -22,10 +23,12 @@ public sealed class Montador(string ffmpeg)
         var saida = Path.Combine(sessao.Pasta, "saida");
         if (Directory.Exists(saida)) Directory.Delete(saida, recursive: true); // sobra de uma tentativa anterior
         Directory.CreateDirectory(saida);
-        await ExecutarAsync(sessao.Pasta, Argumentos(faixas));
+        var prontas = Nomear(faixas);
+        await ExecutarAsync(sessao.Pasta, Argumentos(faixas, prontas));
 
         var nome = NomePasta.Criar(sessao.Dados.Inicio, sessao.Dados.Titulo, sessao.Dados.Programa);
         var destino = await Task.Run(() => Publicacao.Publicar(saida, sessao.Dados.PastaBase, nome));
+        if (sessao.Dados.Transcrever) transcrever?.Invoke(destino, prontas);
         sessao.Excluir();
         return destino;
     }
@@ -44,7 +47,21 @@ public sealed class Montador(string ffmpeg)
         return quadros;
     }
 
-    private static List<string> Argumentos(List<DadosFaixa> faixas)
+    private static List<FaixaPronta> Nomear(List<DadosFaixa> faixas)
+    {
+        var usados = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var prontas = new List<FaixaPronta>();
+        foreach (var faixa in faixas)
+        {
+            var nome = NomePasta.NomeArquivo(faixa.Nome);
+            var unico = nome;
+            for (var n = 2; !usados.Add(unico); n++) unico = string.Create(CultureInfo.InvariantCulture, $"{nome} ({n})");
+            prontas.Add(new(faixa.Nome, unico + ".flac"));
+        }
+        return prontas;
+    }
+
+    private static List<string> Argumentos(List<DadosFaixa> faixas, List<FaixaPronta> prontas)
     {
         List<string> a = ["-hide_banner", "-loglevel", "error", "-nostdin", "-y"];
         foreach (var f in faixas) a.AddRange(["-f", "s24le", "-ar", $"{Pcm.Taxa}", "-ac", $"{Pcm.Canais}", "-i", f.Arquivo]);
@@ -61,14 +78,7 @@ public sealed class Montador(string ffmpeg)
         for (var i = 0; i < faixas.Count; i++) a.AddRange([$"-metadata:s:a:{i + 1}", $"title={faixas[i].Nome}", $"-disposition:a:{i + 1}", "0"]);
         a.Add(Path.Combine("saida", "gravacao.mkv"));
 
-        var usados = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        for (var i = 0; i < faixas.Count; i++)
-        {
-            var nome = NomePasta.NomeArquivo(faixas[i].Nome);
-            var unico = nome;
-            for (var n = 2; !usados.Add(unico); n++) unico = string.Create(CultureInfo.InvariantCulture, $"{nome} ({n})");
-            a.AddRange(["-map", $"{i}:a", .. flac, Path.Combine("saida", unico + ".flac")]);
-        }
+        for (var i = 0; i < faixas.Count; i++) a.AddRange(["-map", $"{i}:a", .. flac, Path.Combine("saida", prontas[i].Arquivo)]);
         return a;
     }
 

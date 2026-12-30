@@ -22,6 +22,7 @@ public sealed class Coordenador : IAsyncDisposable
     private readonly Func<SessaoEmDisco, Task<string>> _montar;
     private readonly string _raiz;
     private readonly Registro _registro;
+    private readonly Func<bool> _modeloPronto;
     private readonly RegraReuniao _regra;
     private readonly SemaphoreSlim _ordem = new(1), _montagem = new(1);
     private readonly Lock _travaMontagens = new();
@@ -29,12 +30,13 @@ public sealed class Coordenador : IAsyncDisposable
 
     private volatile Gravacao? _gravacao;
     private volatile bool _pausado, _dormindo;
-    private bool _encerrando, _janelaDoUsuario, _janelaDeduzida, _fechado;
+    private bool _encerrando, _janelaDoUsuario, _janelaDeduzida, _automatica, _fechado;
     private ProgramaAlvo? _sugerido;
 
-    public Coordenador(Configuracao config, IAmbiente ambiente, IFabricaFontes fabrica, Func<SessaoEmDisco, Task<string>> montar, string raiz, Registro registro)
+    public Coordenador(Configuracao config, IAmbiente ambiente, IFabricaFontes fabrica, Func<SessaoEmDisco, Task<string>> montar, string raiz, Registro registro, Func<bool>? modeloPronto = null)
     {
         (_config, _ambiente, _fabrica, _montar, _raiz, _registro) = (config, ambiente, fabrica, montar, raiz, registro);
+        _modeloPronto = modeloPronto ?? (() => true);
         _regra = new RegraReuniao([], default);
         Configurar();
     }
@@ -51,6 +53,8 @@ public sealed class Coordenador : IAsyncDisposable
     public ProgramaAlvo? Programa => _gravacao?.Alvo;
     public IReadOnlyList<Faixa> Faixas => _gravacao?.Faixas ?? [];
     public TimeSpan Decorrido => _gravacao?.Decorrido ?? TimeSpan.Zero;
+    /// <summary>Se a gravação atual será transcrita; sem gravação, a escolha para a próxima manual.</summary>
+    public bool Transcrever => _gravacao?.Sessao.Dados.Transcrever ?? _config.Transcrever;
     public int Montando { get { lock (_travaMontagens) return _montagens.Count; } }
 
     /// <summary>Relê o estado do Windows. Chamar a cada aviso e, durante a gravação, a cada segundo ou dois.</summary>
@@ -73,7 +77,7 @@ public sealed class Coordenador : IAsyncDisposable
                     break;
                 case Comando.Gravar(var id):
                     _registro.Escrever($"Microfone em uso por {id}: gravar.");
-                    await IniciarAsync(Alvo(id));
+                    await IniciarAsync(Alvo(id), automatica: true);
                     AbrirTela?.Invoke();
                     break;
                 case Comando.Encerrando:
@@ -103,7 +107,7 @@ public sealed class Coordenador : IAsyncDisposable
         if (_gravacao is not null) return;
         _registro.Escrever("Gravação iniciada pelo usuário.");
         _regra.GravacaoManualIniciada();
-        await IniciarAsync(_sugerido ?? (Janela is { } j ? Alvo(j.ProgramaId) : null));
+        await IniciarAsync(_sugerido ?? (Janela is { } j ? Alvo(j.ProgramaId) : null), automatica: false);
         AtualizarEstado();
     });
 
@@ -152,6 +156,24 @@ public sealed class Coordenador : IAsyncDisposable
         SalvarConfiguracao();
         if (_gravacao is { } gravacao) await (marcado ? gravacao.MarcarAsync(item) : gravacao.DesmarcarAsync(item));
         AtualizarEstado();
+    });
+
+    /// <summary>Vale para a gravação atual inteira. Só vira a escolha lembrada fora das gravações automáticas.</summary>
+    public Task MarcarTranscreverAsync(bool ligado) => EmOrdemAsync(() =>
+    {
+        if (_gravacao is null || !_automatica)
+        {
+            _config.Transcrever = ligado;
+            SalvarConfiguracao();
+        }
+        if (_gravacao is { } gravacao)
+        {
+            gravacao.Sessao.Dados.Transcrever = ligado;
+            gravacao.Sessao.Salvar();
+        }
+        if (ligado) AvisarSemModelo();
+        AtualizarEstado();
+        return Task.CompletedTask;
     });
 
     public Task AplicarConfiguracaoAsync() => EmOrdemAsync(() =>
@@ -208,7 +230,7 @@ public sealed class Coordenador : IAsyncDisposable
         await AguardarMontagensAsync();
     }
 
-    private async Task IniciarAsync(ProgramaAlvo? alvo)
+    private async Task IniciarAsync(ProgramaAlvo? alvo, bool automatica)
     {
         SessaoEmDisco sessao;
         try { sessao = SessaoEmDisco.Criar(_raiz, DateTimeOffset.Now, _config.PastaBase); }
@@ -220,6 +242,8 @@ public sealed class Coordenador : IAsyncDisposable
             return;
         }
         sessao.Dados.Programa = alvo?.Nome;
+        sessao.Dados.Transcrever = automatica || _config.Transcrever;
+        _automatica = automatica;
         var gravacao = new Gravacao(sessao, _fabrica, alvo, _ambiente.Agora);
         gravacao.Aviso += a => Aviso?.Invoke(a);
         gravacao.Falha += e =>
@@ -232,6 +256,7 @@ public sealed class Coordenador : IAsyncDisposable
         _gravacao = gravacao;
         if (Janela is { } janela) DefinirJanela(janela);
         if (_config.Itens.Count == 0) Aviso?.Invoke("Nenhum áudio está marcado. Marque o microfone ou o som do programa para gravar.");
+        if (sessao.Dados.Transcrever) AvisarSemModelo();
         try { await gravacao.IniciarAsync(_config.Itens); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -249,6 +274,11 @@ public sealed class Coordenador : IAsyncDisposable
         LimparGravacao();
         _registro.Escrever("Gravação encerrada; montando os arquivos.");
         Montar(gravacao.Sessao);
+    }
+
+    private void AvisarSemModelo()
+    {
+        if (!_modeloPronto()) Aviso?.Invoke("Sem um modelo do Whisper, a gravação não será transcrita. Baixe um em Configurações.");
     }
 
     private void LimparGravacao()

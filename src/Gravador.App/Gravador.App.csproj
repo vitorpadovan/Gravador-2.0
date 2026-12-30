@@ -18,6 +18,7 @@
   <ItemGroup>
     <Using Remove="System.Windows.Forms" />
     <Using Remove="System.Drawing" />
+    <ProjectReference Include="../Gravador.Transcricao/Gravador.Transcricao.csproj" />
     <ProjectReference Include="../Gravador.Windows/Gravador.Windows.csproj" />
     <Resource Include="gravador.ico" />
     <Content Include="../../ferramentas/ffmpeg/ffmpeg.exe" Link="ffmpeg/ffmpeg.exe" CopyToOutputDirectory="PreserveNewest" />

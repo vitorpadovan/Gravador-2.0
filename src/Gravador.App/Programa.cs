@@ -4,11 +4,14 @@ using System.Text;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
+using Gravador.Transcricao;
 
 namespace Gravador.App;
 
 internal static class Programa
 {
+    public static string Ffmpeg { get; } = Path.Combine(AppContext.BaseDirectory, "ffmpeg", "ffmpeg.exe");
+
     /// <summary>
     /// <c>--bandeja</c> inicia sem abrir a janela. <c>--dados &lt;pasta&gt;</c> usa outra pasta de dados, com
     /// instância própria e sem alterar o início com o Windows; serve para testes.
@@ -16,6 +19,8 @@ internal static class Programa
     [STAThread]
     private static int Main(string[] args)
     {
+        if (args is [ProcessoTranscricao.Argumento, var pedido]) return ProcessoTranscricao.Executar(pedido, Ffmpeg);
+
         var i = Array.IndexOf(args, "--dados");
         var isolado = i >= 0 && i + 1 < args.Length;
         var dados = isolado ? Path.GetFullPath(args[i + 1])

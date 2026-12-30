@@ -81,6 +81,25 @@ public sealed class MontadorNomesTests : MontadorBase
         Assert.Equal(0.3f, Ffmpeg.Decodificar(Path.Combine(destino, "headset (2).flac"))[2400], 0.001f);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Pede_transcricao_so_quando_ligada(bool ligada)
+    {
+        var pedidos = new List<(string Pasta, IReadOnlyList<FaixaPronta> Faixas)>();
+        var sessao = Sessao("Daily", ("Teams", 0.1f, 4800), ("teams", 0.1f, 4800));
+        sessao.Dados.Transcrever = ligada;
+        var destino = await new Montador(Ffmpeg.Caminho, (pasta, faixas) =>
+        {
+            Assert.True(Directory.Exists(sessao.Pasta)); // uma queda aqui não pode perder o pedido
+            pedidos.Add((pasta, faixas));
+        }).MontarAsync(sessao);
+        if (!ligada) { Assert.Empty(pedidos); return; }
+        var (pasta, faixas) = Assert.Single(pedidos);
+        Assert.Equal(destino, pasta);
+        Assert.Equal([new("Teams", "teams.flac"), new("teams", "teams (2).flac")], faixas);
+    }
+
     [Fact]
     public async Task Recupera_sessao_interrompida_com_trilhas_desiguais()
     {

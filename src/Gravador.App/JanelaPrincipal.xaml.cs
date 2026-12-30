@@ -69,8 +69,10 @@ internal partial class JanelaPrincipal : Window
             EstadoGravador.Gravando => C.Programa is { } p ? $"Gravando · {p.Nome}" : "Gravando",
             EstadoGravador.Pausado => "Em pausa",
             EstadoGravador.Encerrando => "Reunião encerrada, finalizando",
-            _ => C.Montando > 0 ? "Salvando a gravação anterior" : "Esperando uma reunião",
+            _ => C.Montando > 0 ? "Salvando a gravação anterior"
+                : _controle.Fila.Progresso is { } p ? $"Transcrevendo a gravação anterior: {p}%" : "Esperando uma reunião",
         };
+        Transcrever.IsChecked = C.Transcrever;
         var rotulo = estado == EstadoGravador.Pausado ? "Continuar" : "Pausar";
         BotaoPausar.Content = estado == EstadoGravador.Pausado ? "\uE768" : "\uE769";
         BotaoPausar.ToolTip = rotulo;
@@ -88,9 +90,9 @@ internal partial class JanelaPrincipal : Window
         Mensagem.Visibility = Visibility.Visible;
     }
 
-    public void MostrarSalva(string pasta)
+    public void MostrarSalva(string pasta, string texto = "Salva em ")
     {
-        MostrarMensagem("Salva em ");
+        MostrarMensagem(texto);
         var link = new Hyperlink(new Run(Path.GetFileName(pasta))) { ToolTip = "Abrir a pasta" };
         link.Click += (_, _) =>
         {
@@ -103,6 +105,12 @@ internal partial class JanelaPrincipal : Window
     private void Gravar(object sender, RoutedEventArgs e) { Mensagem.Visibility = Visibility.Collapsed; _controle.Executar(C.GravarAsync); }
     private void Pausar(object sender, RoutedEventArgs e) => _controle.Executar(C.PausarOuContinuarAsync);
     private void Parar(object sender, RoutedEventArgs e) => _controle.Executar(C.PararAsync);
+    private void MarcarTranscrever(object sender, RoutedEventArgs e)
+    {
+        var ligado = Transcrever.IsChecked == true;
+        Mensagem.Visibility = Visibility.Collapsed;
+        _controle.Executar(() => C.MarcarTranscreverAsync(ligado));
+    }
     private void Configurar(object sender, RoutedEventArgs e) => _controle.AbrirConfiguracoes();
 
     private void Descartar(object sender, RoutedEventArgs e)
@@ -165,7 +173,7 @@ internal partial class JanelaPrincipal : Window
     private void DispositivosMudaram() => Dispatcher.BeginInvoke(MontarItens);
 
     /// <param name="Medir">Falso quando medir o nível abriria o canal de chamada de um fone Bluetooth.</param>
-    private sealed record Linha(OrigemAudio Origem, bool Entrada, bool Marcada, string Nome, string? Detalhe, bool Medir);
+    private sealed record Linha(OrigemAudio Origem, bool Entrada, bool Marcada, string Nome, string? Detalhe, string? Aviso, bool Medir);
 
     private void MontarItens()
     {
@@ -206,8 +214,8 @@ internal partial class JanelaPrincipal : Window
         if (automatico && programa is null)
             detalhes.Add((Gravando ? "Padrão do Windows: " : "Automático. Sem reunião: ") + (dispositivo is null ? "nenhum" : Arrumar(dispositivo.Nome)));
         if (!automatico && dispositivo is null) detalhes.Add("Desconectado");
-        if (chamada) detalhes.Add("Bluetooth: gravar por aqui piora o som do fone");
-        return new(item, entrada, marcado is not null, nome, detalhes.Count == 0 ? null : string.Join('\n', detalhes), Gravando || !chamada);
+        return new(item, entrada, marcado is not null, nome, detalhes.Count == 0 ? null : string.Join('\n', detalhes),
+            chamada ? "Bluetooth: gravar por aqui piora o som do fone" : null, Gravando || !chamada);
     }
 
     // Alguns drivers preenchem o nome com espaços.
@@ -225,19 +233,29 @@ internal partial class JanelaPrincipal : Window
 
     private Grid MontarLinha(Linha linha)
     {
-        var (item, _, marcada, nome, detalhe, medir) = linha;
+        var (item, _, marcada, nome, detalhe, aviso, medir) = linha;
         var texto = new StackPanel();
         texto.Children.Add(new TextBlock { Text = nome, TextTrimming = TextTrimming.CharacterEllipsis });
         if (detalhe is not null) texto.Children.Add(new TextBlock { Text = detalhe, FontSize = 12, Opacity = 0.7, TextWrapping = TextWrapping.Wrap });
         var caixa = new CheckBox { Content = texto, IsChecked = marcada, ToolTip = nome };
         System.Windows.Automation.AutomationProperties.SetName(caixa, nome);
-        if (detalhe is not null) System.Windows.Automation.AutomationProperties.SetHelpText(caixa, detalhe);
+        var ajuda = string.Join('\n', new[] { detalhe, aviso }.OfType<string>());
+        if (ajuda.Length > 0) System.Windows.Automation.AutomationProperties.SetHelpText(caixa, ajuda);
         caixa.Click += (_, _) => { var ligado = caixa.IsChecked == true; _controle.Executar(() => C.MarcarItemAsync(item, ligado)); };
 
         var grade = new Grid { Margin = new Thickness(0, 2, 0, 2) };
         grade.ColumnDefinitions.Add(new ColumnDefinition());
         grade.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(90) });
         grade.Children.Add(caixa);
+        if (aviso is not null)
+        {
+            grade.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            grade.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var faixa = MontarAviso(aviso);
+            Grid.SetRow(faixa, 1);
+            Grid.SetColumnSpan(faixa, 2);
+            grade.Children.Add(faixa);
+        }
         if (!marcada || !medir)
         {
             Grid.SetColumnSpan(caixa, 2);
@@ -250,6 +268,16 @@ internal partial class JanelaPrincipal : Window
         _medidores[item] = medidor;
         return grade;
     }
+
+    /// <summary>Faixa de cor cheia, para ser vista de longe nos temas claro e escuro.</summary>
+    private static Border MontarAviso(string aviso)
+    {
+        var conteudo = new DockPanel();
+        conteudo.Children.Add(new TextBlock { Text = "\uE7BA", FontFamily = new FontFamily("Segoe Fluent Icons"), FontSize = 22, Foreground = Brushes.Black, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center });
+        conteudo.Children.Add(new TextBlock { Text = aviso, FontSize = 15, FontWeight = FontWeights.Bold, Foreground = Brushes.Black, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center });
+        return new Border { Background = Amarelo, CornerRadius = new CornerRadius(4), Padding = new Thickness(10, 8, 10, 8), Margin = new Thickness(0, 4, 0, 6), Child = conteudo };
+    }
+
     private void VisibilidadeMudou()
     {
         _niveis.IsEnabled = AVista;

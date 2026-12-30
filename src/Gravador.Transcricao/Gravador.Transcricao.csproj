@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Whisper.net" Version="1.9.6" />
+    <PackageReference Include="Whisper.net.Runtime" Version="1.9.6" />
+    <PackageReference Include="Whisper.net.Runtime.Vulkan" Version="1.9.6" />
+    <ProjectReference Include="../Gravador.Nucleo/Gravador.Nucleo.csproj" />
+  </ItemGroup>
+  <!-- Os pacotes copiam o motor para todos os sistemas; o Gravador só usa Windows de 64 bits. -->
+  <Target Name="SoWindows64" BeforeTargets="AssignTargetPaths">
+    <ItemGroup>
+      <_MotorCopiado Include="@(None)" Condition="$([System.String]::new('%(None.TargetPath)').Replace('\', '/').StartsWith('runtimes/'))" />
+      <_MotorUsado Include="@(_MotorCopiado)" Condition="$([System.String]::new('%(_MotorCopiado.TargetPath)').Contains('win-x64'))" />
+      <_MotorCopiado Remove="@(_MotorUsado)" />
+      <None Remove="@(_MotorCopiado)" />
+    </ItemGroup>
+  </Target>
+</Project>

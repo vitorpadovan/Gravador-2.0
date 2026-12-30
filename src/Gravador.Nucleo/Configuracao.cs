@@ -20,6 +20,15 @@ public sealed class Configuracao
     public List<string> TitulosAutomaticos { get; set; } = [];
     public List<OrigemAudio> Itens { get; set; } = [new(TipoOrigem.MicrofoneDoPrograma), new(TipoOrigem.SomDoPrograma)];
 
+    public ModeloWhisper Modelo { get; set; } = ModeloWhisper.LargeV3;
+    /// <summary>Usado com <see cref="ModeloWhisper.Arquivo"/>.</summary>
+    public string? ArquivoModelo { get; set; }
+    /// <summary>Desligado, o idioma é sempre português.</summary>
+    public bool DetectarIdioma { get; set; }
+    public bool SoProcessador { get; set; }
+    /// <summary>Última escolha do usuário para gravações que ele mesmo inicia.</summary>
+    public bool Transcrever { get; set; }
+
     // O Teams pode soltar o microfone no mudo, por isso o som também conta.
     public List<ProgramaMonitorado> Programas { get; set; } =
         [new("ms-teams.exe", "Teams", AcaoPrograma.GravarETranscrever, SinalDeFim.MicrofoneESom)];

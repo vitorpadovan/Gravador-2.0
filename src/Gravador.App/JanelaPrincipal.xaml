@@ -30,6 +30,8 @@
         <TextBlock x:Name="Situacao" Margin="0,8,0,0" Opacity="0.7" TextWrapping="Wrap" />
         <ComboBox x:Name="Janelas" Margin="0,12,0,0" HorizontalAlignment="Stretch" AutomationProperties.Name="Janela da reunião"
                   ToolTip="A janela da reunião dá nome à pasta" DropDownOpened="ListarJanelas" SelectionChanged="JanelaEscolhida" />
+        <CheckBox x:Name="Transcrever" Margin="0,8,0,0" Content="Transcrever" Click="MarcarTranscrever"
+                  ToolTip="Transcreve a gravação inteira com o Whisper, neste PC, depois que ela termina" />
         <StackPanel x:Name="Itens" Margin="0,8,0,0" />
         <Button x:Name="Mais" Margin="0,12,0,0" HorizontalAlignment="Left" Content="Mostrar todos os dispositivos" Click="MostrarOutros" />
         <TextBlock x:Name="Mensagem" Margin="0,12,0,0" TextWrapping="Wrap" Visibility="Collapsed" />
