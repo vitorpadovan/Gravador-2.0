@@ -19,7 +19,7 @@ internal partial class JanelaPrincipal : Window
     private readonly DispatcherTimer _niveis = new() { Interval = TimeSpan.FromMilliseconds(100) };
     private readonly Previa _previa;
     private readonly Dictionary<OrigemAudio, ProgressBar> _medidores = [];
-    private bool _preenchendo;
+    private bool _preenchendo, _todos;
     private string _montado = "";
 
     public JanelaPrincipal(Controle controle)
@@ -155,8 +155,17 @@ internal partial class JanelaPrincipal : Window
         finally { _preenchendo = false; }
     }
 
-    private void MostrarOutros(object sender, RoutedEventArgs e) => MontarItens();
+    private void MostrarOutros(object sender, RoutedEventArgs e)
+    {
+        _todos = !_todos;
+        Mais.Content = _todos ? "Mostrar só os escolhidos" : "Mostrar todos os dispositivos";
+        MontarItens();
+    }
+
     private void DispositivosMudaram() => Dispatcher.BeginInvoke(MontarItens);
+
+    /// <param name="Medir">Falso quando medir o nível abriria o canal de chamada de um fone Bluetooth.</param>
+    private sealed record Linha(OrigemAudio Origem, bool Entrada, bool Marcada, string Nome, string? Detalhe, bool Medir);
 
     private void MontarItens()
     {
@@ -164,47 +173,83 @@ internal partial class JanelaPrincipal : Window
         OrigemAudio[] automaticos = [new(TipoOrigem.MicrofoneDoPrograma), new(TipoOrigem.SomDoPrograma)];
         var dispositivos = _controle.Vigia.Microfones.Select(d => new OrigemAudio(TipoOrigem.Microfone, d.Id, d.Nome))
             .Concat(_controle.Vigia.Saidas.Select(d => new OrigemAudio(TipoOrigem.Saida, d.Id, d.Nome)));
-        var lista = automaticos.Concat(marcados).Concat(Mais.IsChecked == true ? dispositivos : []).DistinctBy(o => (o.Tipo, o.DispositivoId)).ToList();
+        var linhas = automaticos.Concat(marcados).Concat(_todos ? dispositivos : []).DistinctBy(o => (o.Tipo, o.DispositivoId))
+            .Select(o => CriarLinha(o, marcados.FirstOrDefault(m => (m.Tipo, m.DispositivoId) == (o.Tipo, o.DispositivoId)))).ToList();
 
         // Só refaz a lista quando ela muda, para não atrapalhar quem está clicando.
-        var programa = C.Programa?.Nome;
-        var montado = string.Join('\n', lista.Select(o => $"{o}{marcados.Any(m => (m.Tipo, m.DispositivoId) == (o.Tipo, o.DispositivoId))}")) + programa + Gravando;
+        var montado = string.Join('\n', linhas) + Gravando;
         if (montado == _montado) return;
         _montado = montado;
 
         Itens.Children.Clear();
         _medidores.Clear();
-        foreach (var origem in lista)
-        {
-            var marcado = marcados.FirstOrDefault(m => (m.Tipo, m.DispositivoId) == (origem.Tipo, origem.DispositivoId));
-            var item = marcado ?? origem;
-            var nome = item.Tipo switch
-            {
-                TipoOrigem.MicrofoneDoPrograma => programa is null ? "Microfone" : $"Microfone do {programa}",
-                TipoOrigem.SomDoPrograma => programa is not null ? $"Som do {programa}" : Gravando ? "Som do computador" : "Som do programa",
-                TipoOrigem.Saida => $"Tudo que toca em {item.Nome}",
-                _ => item.Nome,
-            };
-            var caixa = new CheckBox { Content = new TextBlock { Text = nome, TextTrimming = TextTrimming.CharacterEllipsis }, IsChecked = marcado is not null, ToolTip = nome };
-            caixa.Click += (_, _) => { var ligado = caixa.IsChecked == true; _controle.Executar(() => C.MarcarItemAsync(item, ligado)); };
-            var linha = new Grid { Margin = new Thickness(0, 2, 0, 2) };
-            linha.ColumnDefinitions.Add(new ColumnDefinition());
-            linha.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(90) });
-            linha.Children.Add(caixa);
-            if (marcado is null) Grid.SetColumnSpan(caixa, 2);
-            if (marcado is not null)
-            {
-                var medidor = new ProgressBar { Maximum = 1, Height = 4, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
-                System.Windows.Automation.AutomationProperties.SetName(medidor, "Nível: " + nome);
-                Grid.SetColumn(medidor, 1);
-                linha.Children.Add(medidor);
-                _medidores[item] = medidor;
-            }
-            Itens.Children.Add(linha);
-        }
+        MontarGrupo("\uE720", "Microfones", "Entrada: a sua voz", linhas.Where(l => l.Entrada));
+        MontarGrupo("\uE7F6", "Sons do computador", "Saída: o que você ouve", linhas.Where(l => !l.Entrada));
         AjustarPrevia();
     }
 
+    private Linha CriarLinha(OrigemAudio origem, OrigemAudio? marcado)
+    {
+        var item = marcado ?? origem;
+        var entrada = item.Tipo is TipoOrigem.MicrofoneDoPrograma or TipoOrigem.Microfone;
+        var automatico = item.Tipo is TipoOrigem.MicrofoneDoPrograma or TipoOrigem.SomDoPrograma;
+        var programa = C.Programa?.Nome;
+        var id = !automatico ? item.DispositivoId : programa is not null ? null : entrada ? _controle.Vigia.MicrofonePadrao : _controle.Vigia.SaidaPadrao;
+        var dispositivo = (entrada ? _controle.Vigia.Microfones : _controle.Vigia.Saidas).FirstOrDefault(d => d.Id == id);
+        var chamada = dispositivo?.ModoChamada == true;
+
+        var nome = !automatico ? Arrumar(item.Nome ?? "Dispositivo")
+            : programa is not null ? (entrada ? $"Microfone do {programa}" : $"Som do {programa}")
+            : Gravando ? (entrada ? "Microfone padrão" : "Som do computador")
+            : entrada ? "Microfone da reunião" : "Som da reunião";
+        var detalhes = new List<string>();
+        if (automatico && programa is null)
+            detalhes.Add((Gravando ? "Padrão do Windows: " : "Automático. Sem reunião: ") + (dispositivo is null ? "nenhum" : Arrumar(dispositivo.Nome)));
+        if (!automatico && dispositivo is null) detalhes.Add("Desconectado");
+        if (chamada) detalhes.Add("Bluetooth: gravar por aqui piora o som do fone");
+        return new(item, entrada, marcado is not null, nome, detalhes.Count == 0 ? null : string.Join('\n', detalhes), Gravando || !chamada);
+    }
+
+    // Alguns drivers preenchem o nome com espaços.
+    private static string Arrumar(string nome) => string.Join(' ', nome.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+
+    private void MontarGrupo(string icone, string titulo, string explicacao, IEnumerable<Linha> linhas)
+    {
+        var cabecalho = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 12, 0, 4) };
+        cabecalho.Children.Add(new TextBlock { Text = icone, FontFamily = new FontFamily("Segoe Fluent Icons"), FontSize = 16, VerticalAlignment = VerticalAlignment.Center });
+        cabecalho.Children.Add(new TextBlock { Text = titulo, FontWeight = FontWeights.SemiBold, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
+        cabecalho.Children.Add(new TextBlock { Text = explicacao, FontSize = 12, Opacity = 0.7, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
+        Itens.Children.Add(cabecalho);
+        foreach (var linha in linhas) Itens.Children.Add(MontarLinha(linha));
+    }
+
+    private Grid MontarLinha(Linha linha)
+    {
+        var (item, _, marcada, nome, detalhe, medir) = linha;
+        var texto = new StackPanel();
+        texto.Children.Add(new TextBlock { Text = nome, TextTrimming = TextTrimming.CharacterEllipsis });
+        if (detalhe is not null) texto.Children.Add(new TextBlock { Text = detalhe, FontSize = 12, Opacity = 0.7, TextWrapping = TextWrapping.Wrap });
+        var caixa = new CheckBox { Content = texto, IsChecked = marcada, ToolTip = nome };
+        System.Windows.Automation.AutomationProperties.SetName(caixa, nome);
+        if (detalhe is not null) System.Windows.Automation.AutomationProperties.SetHelpText(caixa, detalhe);
+        caixa.Click += (_, _) => { var ligado = caixa.IsChecked == true; _controle.Executar(() => C.MarcarItemAsync(item, ligado)); };
+
+        var grade = new Grid { Margin = new Thickness(0, 2, 0, 2) };
+        grade.ColumnDefinitions.Add(new ColumnDefinition());
+        grade.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(90) });
+        grade.Children.Add(caixa);
+        if (!marcada || !medir)
+        {
+            Grid.SetColumnSpan(caixa, 2);
+            return grade;
+        }
+        var medidor = new ProgressBar { Maximum = 1, Height = 4, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
+        System.Windows.Automation.AutomationProperties.SetName(medidor, "Nível: " + nome);
+        Grid.SetColumn(medidor, 1);
+        grade.Children.Add(medidor);
+        _medidores[item] = medidor;
+        return grade;
+    }
     private void VisibilidadeMudou()
     {
         _niveis.IsEnabled = AVista;

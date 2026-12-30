@@ -6,7 +6,8 @@ O Gravador fica na bandeja, ao lado do relógio. Quando um programa cadastrado (
 
 - **Janela da reunião:** o título dela dá nome à pasta. Se houver uma só candidata, ela é escolhida sozinha.
 - **Microfone e som do programa:** seguem o que a reunião está usando, mesmo que você troque de dispositivo no meio. O som de outros programas, como o Spotify, fica de fora.
-- **Outros dispositivos:** adiciona microfones ou saídas inteiras, cada um em seu arquivo.
+- **Microfones e Sons do computador:** a lista separa a entrada (a sua voz) da saída (o que você ouve). "Mostrar todos os dispositivos" permite adicionar outros, cada um em seu arquivo.
+- **Fone Bluetooth:** gravar pelo microfone dele passa o fone para o modo de chamada, com som pior. A janela avisa e não abre esse microfone antes da gravação, por isso ele fica sem medidor até lá.
 - **Gravar sem reunião:** use o botão vermelho. Nesse caso só você encerra.
 - **Fechar a janela** não encerra o programa. Para isso, use Sair no menu da bandeja.
 

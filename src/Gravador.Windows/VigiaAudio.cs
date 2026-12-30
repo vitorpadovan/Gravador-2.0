@@ -7,7 +7,8 @@ public enum Fluxo { Microfone, Som }
 
 public sealed record SessaoAudio(uint Pid, string? ProgramaId, Fluxo Fluxo, string DispositivoId, bool Ativa);
 
-public sealed record Dispositivo(string Id, string Nome);
+/// <param name="ModoChamada">Abrir este dispositivo passa um fone Bluetooth para o modo de chamada, com som pior.</param>
+public sealed record Dispositivo(string Id, string Nome, bool ModoChamada = false);
 
 /// <summary>
 /// Acompanha quais programas usam microfone e som. O Windows avisa das mudanças;
@@ -16,6 +17,8 @@ public sealed record Dispositivo(string Id, string Nome);
 public sealed class VigiaAudio : IDisposable
 {
     private static readonly TimeSpan Conferencia = TimeSpan.FromSeconds(5);
+
+    private static readonly PropertyKey Barramento = new(new Guid("a45c254e-df1c-4efd-8020-67d146a850e0"), 24);
 
     private readonly MMDeviceEnumerator _enumerador = new();
     private readonly MMDeviceNotificationClient _avisosDeDispositivo;
@@ -92,7 +95,7 @@ public sealed class VigiaAudio : IDisposable
             foreach (var dispositivo in _enumerador.EnumerateAudioEndPoints(fluxo, DeviceState.Active))
             {
                 vistos.Add(dispositivo.ID);
-                (fluxo == DataFlow.Capture ? microfones : saidas).Add(new(dispositivo.ID, dispositivo.FriendlyName));
+                (fluxo == DataFlow.Capture ? microfones : saidas).Add(new(dispositivo.ID, dispositivo.FriendlyName, UsaModoChamada(dispositivo, fluxo)));
                 if (_pontos.ContainsKey(dispositivo.ID)) dispositivo.Dispose();
                 else _pontos[dispositivo.ID] = new Ponto(dispositivo, fluxo == DataFlow.Capture ? Fluxo.Microfone : Fluxo.Som, () => _sinal.Set());
             }
@@ -106,6 +109,17 @@ public sealed class VigiaAudio : IDisposable
         _saidas = saidas;
         _microfonePadrao = Padrao(DataFlow.Capture);
         _saidaPadrao = Padrao(DataFlow.Render);
+    }
+
+    // A saída de música do fone (BTHENUM) não troca o modo; o microfone e a saída "mãos livres" (BTHHFENUM) trocam.
+    private static bool UsaModoChamada(MMDevice dispositivo, DataFlow fluxo)
+    {
+        try
+        {
+            return dispositivo.Properties.TryGetValue<string>(Barramento, out var barramento)
+                && barramento?.StartsWith(fluxo == DataFlow.Capture ? "BTH" : "BTHHF", StringComparison.OrdinalIgnoreCase) == true;
+        }
+        catch (Exception) { return false; /* dispositivo removido durante a leitura */ }
     }
 
     private string? Padrao(DataFlow fluxo)
